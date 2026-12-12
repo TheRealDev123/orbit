@@ -92,6 +92,7 @@ button { color: inherit; }
 .eyebrow { margin: 0 0 5px; color: var(--blue-light); font-size: 10px; font-weight: 800; letter-spacing: 1.5px; }
 h1 { margin: 0; font-size: 25px; letter-spacing: -0.6px; }
 .feed-list { display: grid; gap: 18px; }
+.feed-empty-message { margin: 0; padding: 28px 20px; border: 1px solid var(--line); border-radius: 17px; background: var(--card); color: var(--muted); font-size: 14px; line-height: 1.6; text-align: center; }
 .post-card, .empty-card, .composer-card, .profile-card { overflow: hidden; border: 1px solid var(--line); border-radius: 17px; background: var(--card); }
 .post-author { min-height: 66px; display: flex; align-items: center; gap: 11px; padding: 11px 14px; }
 .avatar { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; background: #1E3A5F; }

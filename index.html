@@ -54,49 +54,8 @@
           <h1 id="feed-title">Friends’ feed</h1>
         </div>
       </div>
-
-      <div class="feed-list">
-        <article class="post-card">
-          <div class="post-author">
-            <img class="avatar" src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&h=120&q=80" alt="Maya's profile">
-            <div><h2>Maya Chen</h2><p>12 minutes ago</p></div>
-            <button class="more-button" type="button" aria-label="More post options">···</button>
-          </div>
-          <img class="post-photo" src="https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=1000&h=1000&q=85" alt="Sunlight over a mountain lake">
-          <p class="caption"><strong>Maya Chen</strong> A little fresh air goes a long way 🌿</p>
-          <div class="post-actions">
-            <button class="action-button like-button" type="button" aria-pressed="false">♡ <span>Like</span></button>
-            <button class="action-button comment-button" type="button">▢ <span>Comment</span></button>
-          </div>
-        </article>
-
-        <article class="post-card">
-          <div class="post-author">
-            <img class="avatar" src="https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=120&h=120&q=80" alt="Jordan's profile">
-            <div><h2>Jordan Lee</h2><p>1 hour ago</p></div>
-            <button class="more-button" type="button" aria-label="More post options">···</button>
-          </div>
-          <img class="post-photo" src="https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&w=1000&h=1000&q=85" alt="A cup of coffee on a table">
-          <p class="caption"><strong>Jordan Lee</strong> Slow mornings and a really good coffee ☕</p>
-          <div class="post-actions">
-            <button class="action-button like-button" type="button" aria-pressed="false">♡ <span>Like</span></button>
-            <button class="action-button comment-button" type="button">▢ <span>Comment</span></button>
-          </div>
-        </article>
-
-        <article class="post-card">
-          <div class="post-author">
-            <img class="avatar" src="https://images.unsplash.com/photo-1531123897727-8f129e1688ce?auto=format&fit=crop&w=120&h=120&q=80" alt="Avery's profile">
-            <div><h2>Avery Brooks</h2><p>3 hours ago</p></div>
-            <button class="more-button" type="button" aria-label="More post options">···</button>
-          </div>
-          <img class="post-photo" src="https://images.unsplash.com/photo-1470252649378-9c29740c9fa8?auto=format&fit=crop&w=1000&h=1000&q=85" alt="Golden sunrise over a field">
-          <p class="caption"><strong>Avery Brooks</strong> Caught the sunrise before the day got busy ✨</p>
-          <div class="post-actions">
-            <button class="action-button like-button" type="button" aria-pressed="false">♡ <span>Like</span></button>
-            <button class="action-button comment-button" type="button">▢ <span>Comment</span></button>
-          </div>
-        </article>
+      <div class="feed-list" id="feed-list" aria-live="polite">
+        <p class="feed-empty-message">Loading your friends’ posts…</p>
       </div>
     </section>
 

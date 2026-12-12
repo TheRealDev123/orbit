@@ -14,6 +14,7 @@ import {
   getDoc,
   getDocs,
   getFirestore,
+  orderBy,
   query,
   setDoc,
   serverTimestamp,
@@ -238,6 +239,130 @@ async function loadOwnPosts(user) {
   }
 }
 
+let feedLoadSequence = 0;
+
+function timestampMillis(timestamp) {
+  if (timestamp && typeof timestamp.toMillis === "function") return timestamp.toMillis();
+  if (timestamp && typeof timestamp.toDate === "function") return timestamp.toDate().getTime();
+  if (timestamp instanceof Date) return timestamp.getTime();
+  return timestamp ? new Date(timestamp).getTime() || 0 : 0;
+}
+
+function makeFeedPost(post) {
+  const article = document.createElement("article");
+  article.className = "post-card";
+
+  const author = document.createElement("div");
+  author.className = "post-author";
+  const avatar = document.createElement("img");
+  avatar.className = "avatar";
+  avatar.src = post.authorPhoto || DEFAULT_AVATAR;
+  avatar.alt = "";
+  avatar.onerror = () => { avatar.src = DEFAULT_AVATAR; };
+
+  const authorDetails = document.createElement("div");
+  const authorName = document.createElement("h2");
+  authorName.textContent = post.authorName || "Orbit member";
+  const postTime = document.createElement("p");
+  const milliseconds = timestampMillis(post.createdAt);
+  postTime.textContent = milliseconds
+    ? new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(milliseconds))
+    : "Just now";
+  authorDetails.append(authorName, postTime);
+  author.append(avatar, authorDetails);
+
+  const image = document.createElement("img");
+  image.className = "post-photo";
+  image.src = post.imageUrl || "";
+  image.alt = post.caption ? `Post photo: ${post.caption}` : "Post photo";
+  image.loading = "lazy";
+
+  const caption = document.createElement("p");
+  caption.className = "caption";
+  const captionAuthor = document.createElement("strong");
+  captionAuthor.textContent = post.authorName || "Orbit member";
+  caption.append(captionAuthor, document.createTextNode(` ${post.caption || ""}`));
+
+  const actions = document.createElement("div");
+  actions.className = "post-actions";
+  const likes = Array.isArray(post.likes) ? post.likes : [];
+  const hasLiked = signedInUser ? likes.includes(signedInUser.uid) : false;
+  const likeButton = document.createElement("button");
+  likeButton.className = `action-button like-button${hasLiked ? " is-liked" : ""}`;
+  likeButton.type = "button";
+  likeButton.setAttribute("aria-pressed", String(hasLiked));
+  likeButton.innerHTML = `${hasLiked ? "♥" : "♡"} <span>${hasLiked ? "Liked" : "Like"}</span>`;
+  likeButton.addEventListener("click", () => {
+    const isLiked = likeButton.getAttribute("aria-pressed") === "true";
+    likeButton.setAttribute("aria-pressed", String(!isLiked));
+    likeButton.classList.toggle("is-liked", !isLiked);
+    likeButton.innerHTML = `${isLiked ? "♡" : "♥"} <span>${isLiked ? "Like" : "Liked"}</span>`;
+  });
+
+  const commentButton = document.createElement("button");
+  commentButton.className = "action-button comment-button";
+  commentButton.type = "button";
+  commentButton.innerHTML = '▢ <span>Comment</span>';
+  commentButton.addEventListener("click", () => {
+    commentButton.querySelector("span").textContent = "Comments soon";
+  });
+  actions.append(likeButton, commentButton);
+  article.append(author, image, caption, actions);
+  return article;
+}
+
+async function loadFeed(user = signedInUser) {
+  if (!user) return;
+  const sequence = ++feedLoadSequence;
+  const feedList = document.querySelector("#feed-list");
+  feedList.innerHTML = '<p class="feed-empty-message">Loading your friends’ posts…</p>';
+
+  try {
+    const profileSnapshot = await getDoc(doc(db, "users", user.uid));
+    if (sequence !== feedLoadSequence || signedInUser?.uid !== user.uid) return;
+    if (profileSnapshot.exists()) currentProfile = { ...currentProfile, ...profileSnapshot.data() };
+
+    const friendUids = Array.isArray(currentProfile?.friends) ? currentProfile.friends : [];
+    const allowedUids = [...new Set([user.uid, ...friendUids].filter((uid) => typeof uid === "string" && uid.length > 0))];
+    const uidChunks = [];
+    for (let index = 0; index < allowedUids.length; index += 30) {
+      uidChunks.push(allowedUids.slice(index, index + 30));
+    }
+
+    const postSnapshots = await Promise.all(uidChunks.map((uidChunk) => {
+      const friendsPostsQuery = query(
+        collection(db, "posts"),
+        where("authorId", "in", uidChunk),
+        orderBy("createdAt", "desc")
+      );
+      return getDocs(friendsPostsQuery);
+    }));
+
+    if (sequence !== feedLoadSequence || signedInUser?.uid !== user.uid) return;
+
+    const uniquePosts = new Map();
+    postSnapshots.forEach((snapshot) => {
+      snapshot.docs.forEach((postDocument) => {
+        uniquePosts.set(postDocument.id, { ...postDocument.data(), id: postDocument.id });
+      });
+    });
+    const posts = [...uniquePosts.values()]
+      .sort((first, second) => timestampMillis(second.createdAt) - timestampMillis(first.createdAt));
+
+    feedList.replaceChildren();
+    if (posts.length === 0) {
+      feedList.innerHTML = '<p class="feed-empty-message">Your circle is quiet for now. Add friends or share your first post to get things started.</p>';
+      return;
+    }
+
+    posts.forEach((post) => feedList.append(makeFeedPost(post)));
+  } catch (error) {
+    console.error("Could not load friends-only feed:", error);
+    if (sequence !== feedLoadSequence || signedInUser?.uid !== user.uid) return;
+    feedList.innerHTML = '<p class="feed-empty-message">Your feed could not be loaded. Check your Firestore rules and try again.</p>';
+  }
+}
+
 function makeFriendRow(profile, actionButton) {
   const row = document.createElement("article");
   row.className = "friend-row";
@@ -445,6 +570,7 @@ async function acceptFriendRequest(request) {
     currentProfile = { ...currentProfile, friends: [...friends] };
     document.querySelector("#profile-friend-count").textContent = currentProfile.friends.length;
     await loadFriendsTab();
+    await loadFeed();
   } catch (error) {
     console.error("Could not accept friend request:", error);
     document.querySelector("#incoming-requests-list").insertAdjacentHTML("afterbegin", '<p class="friend-inline-error">Could not accept that request. Check your Firestore rules and try again.</p>');
@@ -475,6 +601,7 @@ async function removeFriend(friendUid) {
     };
     document.querySelector("#profile-friend-count").textContent = currentProfile.friends.length;
     await loadFriendsTab();
+    await loadFeed();
   } catch (error) {
     console.error("Could not remove friend:", error);
     document.querySelector("#your-friends-list").insertAdjacentHTML("afterbegin", '<p class="friend-inline-error">Could not remove this friend. Check your Firestore rules and try again.</p>');
@@ -488,6 +615,7 @@ document.querySelector("#friend-search-form").addEventListener("submit", (event)
 
 onAuthStateChanged(auth, async (user) => {
   if (!user) {
+    feedLoadSequence += 1;
     signedInUser = null;
     currentProfile = null;
     pendingOutgoingUids = new Set();
@@ -503,6 +631,7 @@ onAuthStateChanged(auth, async (user) => {
 
   try {
     await loadProfile(user);
+    await loadFeed(user);
     await loadFriendsTab(user);
   } catch (error) {
     console.error("Could not load the Orbit profile:", error);
@@ -621,6 +750,7 @@ tabs.forEach((tab) => {
   tab.addEventListener("click", () => {
     showSection(tab.dataset.section);
     if (tab.dataset.section === "friends") loadFriendsTab();
+    if (tab.dataset.section === "feed") loadFeed();
   });
 });
 
@@ -726,6 +856,7 @@ postForm.addEventListener("submit", async (event) => {
     postPhotoPreviewUrl = "";
     postMessage.textContent = "Your post was shared.";
     await loadOwnPosts(signedInUser);
+    await loadFeed(signedInUser);
     showSection("feed");
   } catch (error) {
     console.error("Could not share post:", error);
