@@ -1,6 +1,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-app.js";
 import {
   createUserWithEmailAndPassword,
+  deleteUser,
   getAuth,
   onAuthStateChanged,
   signInWithEmailAndPassword,
@@ -22,6 +23,7 @@ import {
   where,
   collection,
   limit,
+  runTransaction,
   writeBatch
 } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 
@@ -153,6 +155,7 @@ function friendlyAuthError(error) {
     "auth/weak-password": "Choose a password with at least 6 characters.",
     "auth/too-many-requests": "Too many attempts. Wait a little, then try again.",
     "auth/network-request-failed": "Network error. Check your connection and try again.",
+    "username-taken": "That username is already taken. Try another one.",
     "permission-denied": "Firebase blocked this request. Check your Firestore rules."
   };
 
@@ -178,16 +181,6 @@ authForm.addEventListener("submit", async (event) => {
         throw new Error("Username must be 3–20 characters and use only letters, numbers, or underscores.");
       }
 
-      // Check that the username is not already in the users collection.
-      const usernameSearch = query(
-        collection(db, "users"),
-        where("username", "==", username)
-      );
-      const matchingUsers = await getDocs(usernameSearch);
-      if (!matchingUsers.empty) {
-        throw new Error("That username is already taken. Try another one.");
-      }
-
       const credential = await createUserWithEmailAndPassword(
         auth,
         email,
@@ -195,17 +188,51 @@ authForm.addEventListener("submit", async (event) => {
       );
 
       try {
-        await setDoc(doc(db, "users", credential.user.uid), {
+        // Check existing profiles after authentication, then reserve the username atomically.
+        const usernameSearch = query(
+          collection(db, "users"),
+          where("username", "==", username)
+        );
+        const matchingUsers = await getDocs(usernameSearch);
+        if (!matchingUsers.empty) {
+          const usernameError = new Error("That username is already taken. Try another one.");
+          usernameError.code = "username-taken";
+          throw usernameError;
+        }
+
+        const newProfile = {
           uid: credential.user.uid,
           displayName,
           username,
           bio: "",
           photoURL: DEFAULT_AVATAR,
           friends: []
+        };
+
+        await runTransaction(db, async (transaction) => {
+          const usernameClaimRef = doc(db, "usernames", username);
+          const usernameClaim = await transaction.get(usernameClaimRef);
+          if (usernameClaim.exists()) {
+            const usernameError = new Error("That username is already taken. Try another one.");
+            usernameError.code = "username-taken";
+            throw usernameError;
+          }
+          transaction.set(usernameClaimRef, { uid: credential.user.uid });
+          transaction.set(doc(db, "users", credential.user.uid), newProfile);
         });
+
+        await loadProfile(credential.user);
+        await loadFeed(credential.user);
+        await loadFriendsTab(credential.user);
       } catch (profileError) {
-        await signOut(auth);
-        throw new Error(`Your account was created, but Orbit could not save your profile. ${friendlyAuthError(profileError)}`);
+        try {
+          await deleteUser(credential.user);
+        } catch (deleteError) {
+          await signOut(auth);
+        }
+        throw new Error(profileError.code === "username-taken"
+          ? profileError.message
+          : `Your account was created, but Orbit could not save your profile. ${friendlyAuthError(profileError)}`);
       }
     } else {
       await signInWithEmailAndPassword(auth, emailInput.value.trim(), passwordInput.value);
@@ -588,7 +615,8 @@ async function sendFriendRequest(profile) {
 
   pendingOutgoingUids.add(profile.uid);
   try {
-    await addDoc(collection(db, "friendRequests"), {
+    const requestId = `${signedInUser.uid}__${profile.uid}`;
+    await setDoc(doc(db, "friendRequests", requestId), {
       fromUid: signedInUser.uid,
       toUid: profile.uid,
       status: "pending"

@@ -1,0 +1,200 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function userPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function usernamePath(username) {
+      return /databases/$(database)/documents/usernames/$(username);
+    }
+
+    function friendRequestPath(fromUid, toUid) {
+      let requestId = fromUid + '__' + toUid;
+      return /databases/$(database)/documents/friendRequests/$(requestId);
+    }
+
+    function validImageData(value) {
+      return value is string
+        && value.size() < 700000
+        && value.matches('^data:image/.*;base64,.*$');
+    }
+
+    function acceptedRequestExists(fromUid, toUid) {
+      let path = friendRequestPath(fromUid, toUid);
+      return exists(path)
+        && get(path).data.fromUid == fromUid
+        && get(path).data.toUid == toUid
+        && get(path).data.status == 'pending'
+        && existsAfter(path)
+        && getAfter(path).data.status == 'accepted'
+        && getAfter(path).data.fromUid == fromUid
+        && getAfter(path).data.toUid == toUid;
+    }
+
+    function friendArrayChangeIsValid(userId) {
+      let oldFriends = resource.data.friends;
+      let newFriends = request.resource.data.friends;
+      let added = newFriends.removeAll(oldFriends);
+      let removed = oldFriends.removeAll(newFriends);
+      let fromUid = userId == request.auth.uid && added.size() == 1 ? added[0] : request.auth.uid;
+      let toUid = userId == request.auth.uid ? request.auth.uid : userId;
+
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['friends'])
+        && oldFriends is list
+        && newFriends is list
+        && ((added.size() == 1
+              && removed.size() == 0
+              && acceptedRequestExists(fromUid, toUid))
+            || (added.size() == 0
+              && removed.size() == 1
+              && (userId == request.auth.uid || removed[0] == request.auth.uid)));
+    }
+
+    function validProfileCreate(userId) {
+      let data = request.resource.data;
+      let claimPath = usernamePath(data.username);
+      return data.keys().hasOnly(['uid', 'displayName', 'username', 'bio', 'photoURL', 'friends'])
+        && data.keys().hasAll(['uid', 'displayName', 'username', 'bio', 'photoURL', 'friends'])
+        && data.uid == userId
+        && data.displayName is string
+        && data.displayName.size() > 0
+        && data.displayName.size() <= 50
+        && data.username is string
+        && data.username.matches('^[a-z0-9_]{3,20}$')
+        && data.bio is string
+        && data.bio.size() <= 160
+        && validImageData(data.photoURL)
+        && data.friends is list
+        && data.friends.size() == 0
+        && existsAfter(claimPath)
+        && getAfter(claimPath).data.uid == userId;
+    }
+
+    function validProfileEdit() {
+      let data = request.resource.data;
+      return data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'bio', 'photoURL'])
+        && data.displayName is string
+        && data.displayName.size() > 0
+        && data.displayName.size() <= 50
+        && data.bio is string
+        && data.bio.size() <= 160
+        && (!data.diff(resource.data).affectedKeys().hasAny(['photoURL'])
+          || validImageData(data.photoURL));
+    }
+
+    function canReadPost(authorUid) {
+      let signedInUser = get(userPath(request.auth.uid)).data;
+      return signedIn()
+        && (authorUid == request.auth.uid
+          || (signedInUser.friends is list && signedInUser.friends.hasAny([authorUid])));
+    }
+
+    match /users/{userId} {
+      // Signed-in users can search usernames and view friend profile details.
+      allow get, list: if signedIn();
+      allow create: if signedIn()
+        && request.auth.uid == userId
+        && validProfileCreate(userId);
+      allow update: if signedIn()
+        && ((request.auth.uid == userId && validProfileEdit())
+          || friendArrayChangeIsValid(userId));
+      allow delete: if false;
+    }
+
+    match /usernames/{username} {
+      // A signed-in signup flow checks this one document before claiming a name.
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if signedIn()
+        && username.matches('^[a-z0-9_]{3,20}$')
+        && request.resource.data.keys().hasOnly(['uid'])
+        && request.resource.data.uid == request.auth.uid
+        && existsAfter(userPath(request.auth.uid))
+        && getAfter(userPath(request.auth.uid)).data.username == username;
+      allow update, delete: if false;
+    }
+
+    match /friendRequests/{requestId} {
+      allow get, list: if signedIn()
+        && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+
+      allow create: if signedIn()
+        && requestId == request.resource.data.fromUid + '__' + request.resource.data.toUid
+        && request.resource.data.keys().hasOnly(['fromUid', 'toUid', 'status'])
+        && request.resource.data.keys().hasAll(['fromUid', 'toUid', 'status'])
+        && request.resource.data.fromUid == request.auth.uid
+        && request.resource.data.toUid is string
+        && request.resource.data.toUid != request.auth.uid
+        && request.resource.data.status == 'pending'
+        && exists(userPath(request.resource.data.fromUid))
+        && exists(userPath(request.resource.data.toUid))
+        && !get(userPath(request.resource.data.fromUid)).data.friends.hasAny([request.resource.data.toUid])
+        && !get(userPath(request.resource.data.toUid)).data.friends.hasAny([request.resource.data.fromUid]);
+
+      allow update: if signedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && request.resource.data.fromUid == resource.data.fromUid
+        && request.resource.data.toUid == resource.data.toUid
+        && ((resource.data.status == 'pending'
+              && resource.data.toUid == request.auth.uid
+              && request.resource.data.status in ['accepted', 'declined'])
+            || (resource.data.status in ['accepted', 'declined']
+              && resource.data.fromUid == request.auth.uid
+              && request.resource.data.status == 'pending'
+              && !get(userPath(resource.data.fromUid)).data.friends.hasAny([resource.data.toUid])
+              && !get(userPath(resource.data.toUid)).data.friends.hasAny([resource.data.fromUid])));
+      allow delete: if false;
+    }
+
+    match /posts/{postId} {
+      allow get, list: if signedIn() && canReadPost(resource.data.authorId);
+
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly([
+          'authorId', 'authorName', 'authorUsername', 'authorPhoto',
+          'imageUrl', 'caption', 'createdAt', 'likes'
+        ])
+        && request.resource.data.keys().hasAll([
+          'authorId', 'authorName', 'authorUsername', 'authorPhoto',
+          'imageUrl', 'caption', 'createdAt', 'likes'
+        ])
+        && request.resource.data.authorId == request.auth.uid
+        && request.resource.data.authorName == get(userPath(request.auth.uid)).data.displayName
+        && request.resource.data.authorUsername == get(userPath(request.auth.uid)).data.username
+        && request.resource.data.authorPhoto == get(userPath(request.auth.uid)).data.photoURL
+        && request.resource.data.imageUrl is string
+        && request.resource.data.imageUrl.size() < 700000
+        && request.resource.data.imageUrl.matches('^data:image/jpeg;base64,.*$')
+        && request.resource.data.caption is string
+        && request.resource.data.caption.size() <= 2000
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.likes is list
+        && request.resource.data.likes.size() == 0;
+
+      allow update, delete: if false;
+
+      match /comments/{commentId} {
+        function parentPost() {
+          return get(/databases/$(database)/documents/posts/$(postId));
+        }
+
+        allow get, list: if signedIn() && canReadPost(parentPost().data.authorId);
+        allow create: if signedIn()
+          && canReadPost(parentPost().data.authorId)
+          && request.resource.data.keys().hasOnly(['authorId', 'authorName', 'text', 'createdAt'])
+          && request.resource.data.authorId == request.auth.uid
+          && request.resource.data.authorName == get(userPath(request.auth.uid)).data.displayName
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 2000
+          && request.resource.data.createdAt == request.time;
+        allow update, delete: if false;
+      }
+    }
+  }
+}
