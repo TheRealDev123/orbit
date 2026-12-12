@@ -7,14 +7,20 @@ import {
   signOut
 } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js";
 import {
+  addDoc,
+  arrayRemove,
+  arrayUnion,
   doc,
   getDoc,
   getDocs,
   getFirestore,
   query,
   setDoc,
+  updateDoc,
   where,
-  collection
+  collection,
+  limit,
+  writeBatch
 } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 import {
   getDownloadURL,
@@ -65,6 +71,8 @@ const saveProfileButton = document.querySelector("#save-profile-button");
 
 let signedInUser = null;
 let currentProfile = null;
+let pendingOutgoingUids = new Set();
+let pendingIncomingRequests = [];
 
 let authMode = "login";
 
@@ -229,10 +237,260 @@ async function loadOwnPosts(user) {
   }
 }
 
+function makeFriendRow(profile, actionButton) {
+  const row = document.createElement("article");
+  row.className = "friend-row";
+
+  const avatar = document.createElement("img");
+  avatar.className = "friend-avatar";
+  avatar.src = profile.photoURL || DEFAULT_AVATAR;
+  avatar.alt = "";
+  avatar.onerror = () => { avatar.src = DEFAULT_AVATAR; };
+
+  const details = document.createElement("div");
+  details.className = "friend-person-details";
+  const name = document.createElement("h3");
+  name.textContent = profile.displayName || "Orbit member";
+  const username = document.createElement("p");
+  username.textContent = profile.username ? `@${profile.username}` : "";
+  details.append(name, username);
+  row.append(avatar, details);
+  if (actionButton) row.append(actionButton);
+  return row;
+}
+
+async function getUserProfile(uid) {
+  const userSnapshot = await getDoc(doc(db, "users", uid));
+  return userSnapshot.exists() ? userSnapshot.data() : { uid, displayName: "Orbit member" };
+}
+
+async function loadFriendsTab(user = signedInUser) {
+  if (!user) return;
+  const incomingList = document.querySelector("#incoming-requests-list");
+  const friendsList = document.querySelector("#your-friends-list");
+  incomingList.innerHTML = '<p class="friend-empty-message">Loading requests…</p>';
+  friendsList.innerHTML = '<p class="friend-empty-message">Loading friends…</p>';
+
+  try {
+    const [incomingSnapshot, outgoingSnapshot] = await Promise.all([
+      getDocs(query(
+        collection(db, "friendRequests"),
+        where("toUid", "==", user.uid),
+        where("status", "==", "pending")
+      )),
+      getDocs(query(
+        collection(db, "friendRequests"),
+        where("fromUid", "==", user.uid),
+        where("status", "==", "pending")
+      ))
+    ]);
+
+    pendingIncomingRequests = incomingSnapshot.docs.map((requestDocument) => ({
+      id: requestDocument.id,
+      ...requestDocument.data()
+    }));
+    pendingOutgoingUids = new Set(outgoingSnapshot.docs.map((requestDocument) => requestDocument.data().toUid));
+
+    const myFriends = Array.isArray(currentProfile?.friends) ? currentProfile.friends : [];
+    const visibleRequests = pendingIncomingRequests.filter((request) => !myFriends.includes(request.fromUid));
+    document.querySelector("#incoming-request-count").textContent = visibleRequests.length;
+    document.querySelector("#your-friend-count").textContent = myFriends.length;
+
+    incomingList.replaceChildren();
+    if (visibleRequests.length === 0) {
+      incomingList.innerHTML = '<p class="friend-empty-message">No incoming requests right now.</p>';
+    } else {
+      const requestProfiles = await Promise.all(visibleRequests.map((request) => getUserProfile(request.fromUid)));
+      visibleRequests.forEach((request, index) => {
+        const acceptButton = document.createElement("button");
+        acceptButton.className = "primary-button friend-action-button";
+        acceptButton.type = "button";
+        acceptButton.textContent = "Accept";
+        acceptButton.addEventListener("click", () => acceptFriendRequest(request));
+
+        const declineButton = document.createElement("button");
+        declineButton.className = "secondary-button friend-action-button";
+        declineButton.type = "button";
+        declineButton.textContent = "Decline";
+        declineButton.addEventListener("click", () => declineFriendRequest(request));
+
+        const actions = document.createElement("div");
+        actions.className = "friend-row-actions";
+        actions.append(acceptButton, declineButton);
+        incomingList.append(makeFriendRow(requestProfiles[index], actions));
+      });
+    }
+
+    friendsList.replaceChildren();
+    if (myFriends.length === 0) {
+      friendsList.innerHTML = '<p class="friend-empty-message">Your friends will appear here after you connect.</p>';
+    } else {
+      const friendProfiles = await Promise.all(myFriends.map((friendUid) => getUserProfile(friendUid)));
+      myFriends.forEach((friendUid, index) => {
+        const removeButton = document.createElement("button");
+        removeButton.className = "secondary-button friend-action-button remove-friend-button";
+        removeButton.type = "button";
+        removeButton.textContent = "Remove";
+        removeButton.setAttribute("aria-label", `Remove ${friendProfiles[index].displayName || "friend"}`);
+        removeButton.addEventListener("click", () => removeFriend(friendUid));
+        friendsList.append(makeFriendRow(friendProfiles[index], removeButton));
+      });
+    }
+  } catch (error) {
+    console.error("Could not load friends:", error);
+    incomingList.innerHTML = '<p class="friend-empty-message">Requests could not be loaded. Check your Firestore rules and try again.</p>';
+    friendsList.innerHTML = '<p class="friend-empty-message">Friends could not be loaded. Check your Firestore rules and try again.</p>';
+  }
+}
+
+async function searchUsers(searchText) {
+  const resultArea = document.querySelector("#friend-search-results");
+  const feedback = document.querySelector("#friend-search-feedback");
+  resultArea.replaceChildren();
+  const usernameStart = searchText.trim().replace(/^@/, "").toLowerCase();
+  if (!usernameStart) {
+    feedback.textContent = "Enter a username to search.";
+    return;
+  }
+
+  feedback.textContent = "Searching…";
+  try {
+    const usersQuery = query(
+      collection(db, "users"),
+      where("username", ">=", usernameStart),
+      where("username", "<=", `${usernameStart}\uf8ff`),
+      limit(15)
+    );
+    const userSnapshot = await getDocs(usersQuery);
+    const results = userSnapshot.docs
+      .map((userDocument) => ({ uid: userDocument.id, ...userDocument.data() }))
+      .filter((profile) => profile.uid !== signedInUser.uid);
+
+    if (results.length === 0) {
+      feedback.textContent = `No users found for @${usernameStart}.`;
+      return;
+    }
+
+    feedback.textContent = `${results.length} ${results.length === 1 ? "person" : "people"} found.`;
+    const myFriends = Array.isArray(currentProfile?.friends) ? currentProfile.friends : [];
+    results.forEach((profile) => {
+      const isFriend = myFriends.includes(profile.uid) || (Array.isArray(profile.friends) && profile.friends.includes(signedInUser.uid));
+      const hasOutgoingRequest = pendingOutgoingUids.has(profile.uid);
+      const hasIncomingRequest = pendingIncomingRequests.some((request) => request.fromUid === profile.uid);
+      let action = null;
+      let statusText = "";
+
+      if (isFriend) {
+        statusText = "Already friends";
+      } else if (hasOutgoingRequest) {
+        statusText = "Request pending";
+      } else if (hasIncomingRequest) {
+        statusText = "They sent you a request";
+      } else {
+        action = document.createElement("button");
+        action.className = "primary-button friend-action-button";
+        action.type = "button";
+        action.textContent = "Send Friend Request";
+        action.addEventListener("click", () => sendFriendRequest(profile));
+      }
+
+      const row = makeFriendRow(profile, action);
+      if (statusText) {
+        const status = document.createElement("span");
+        status.className = "friend-status";
+        status.textContent = statusText;
+        row.append(status);
+      }
+      resultArea.append(row);
+    });
+  } catch (error) {
+    console.error("Could not search users:", error);
+    feedback.textContent = "Search could not be completed. Check your Firestore rules and try again.";
+  }
+}
+
+async function sendFriendRequest(profile) {
+  if (!signedInUser || pendingOutgoingUids.has(profile.uid)) return;
+  const friends = Array.isArray(currentProfile?.friends) ? currentProfile.friends : [];
+  if (friends.includes(profile.uid)) return;
+
+  pendingOutgoingUids.add(profile.uid);
+  try {
+    await addDoc(collection(db, "friendRequests"), {
+      fromUid: signedInUser.uid,
+      toUid: profile.uid,
+      status: "pending"
+    });
+    await searchUsers(document.querySelector("#friend-search-input").value);
+    await loadFriendsTab();
+  } catch (error) {
+    pendingOutgoingUids.delete(profile.uid);
+    console.error("Could not send friend request:", error);
+    document.querySelector("#friend-search-feedback").textContent = "Could not send the request. Check your Firestore rules and try again.";
+  }
+}
+
+async function acceptFriendRequest(request) {
+  if (!signedInUser) return;
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, "users", signedInUser.uid), { friends: arrayUnion(request.fromUid) });
+    batch.update(doc(db, "users", request.fromUid), { friends: arrayUnion(signedInUser.uid) });
+    batch.update(doc(db, "friendRequests", request.id), { status: "accepted" });
+    await batch.commit();
+
+    const friends = new Set(Array.isArray(currentProfile?.friends) ? currentProfile.friends : []);
+    friends.add(request.fromUid);
+    currentProfile = { ...currentProfile, friends: [...friends] };
+    document.querySelector("#profile-friend-count").textContent = currentProfile.friends.length;
+    await loadFriendsTab();
+  } catch (error) {
+    console.error("Could not accept friend request:", error);
+    document.querySelector("#incoming-requests-list").insertAdjacentHTML("afterbegin", '<p class="friend-inline-error">Could not accept that request. Check your Firestore rules and try again.</p>');
+  }
+}
+
+async function declineFriendRequest(request) {
+  try {
+    await updateDoc(doc(db, "friendRequests", request.id), { status: "declined" });
+    await loadFriendsTab();
+  } catch (error) {
+    console.error("Could not decline friend request:", error);
+    document.querySelector("#incoming-requests-list").insertAdjacentHTML("afterbegin", '<p class="friend-inline-error">Could not decline that request. Please try again.</p>');
+  }
+}
+
+async function removeFriend(friendUid) {
+  if (!signedInUser) return;
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, "users", signedInUser.uid), { friends: arrayRemove(friendUid) });
+    batch.update(doc(db, "users", friendUid), { friends: arrayRemove(signedInUser.uid) });
+    await batch.commit();
+
+    currentProfile = {
+      ...currentProfile,
+      friends: (Array.isArray(currentProfile?.friends) ? currentProfile.friends : []).filter((uid) => uid !== friendUid)
+    };
+    document.querySelector("#profile-friend-count").textContent = currentProfile.friends.length;
+    await loadFriendsTab();
+  } catch (error) {
+    console.error("Could not remove friend:", error);
+    document.querySelector("#your-friends-list").insertAdjacentHTML("afterbegin", '<p class="friend-inline-error">Could not remove this friend. Check your Firestore rules and try again.</p>');
+  }
+}
+
+document.querySelector("#friend-search-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  searchUsers(document.querySelector("#friend-search-input").value);
+});
+
 onAuthStateChanged(auth, async (user) => {
   if (!user) {
     signedInUser = null;
     currentProfile = null;
+    pendingOutgoingUids = new Set();
+    pendingIncomingRequests = [];
     appShell.hidden = true;
     authScreen.hidden = false;
     return;
@@ -244,6 +502,7 @@ onAuthStateChanged(auth, async (user) => {
 
   try {
     await loadProfile(user);
+    await loadFriendsTab(user);
   } catch (error) {
     console.error("Could not load the Orbit profile:", error);
     document.querySelector("#profile-post-grid").innerHTML = '<p class="profile-empty-message">Profile details could not be loaded. Check your Firestore rules and try again.</p>';
@@ -358,7 +617,10 @@ function showSection(sectionName) {
 }
 
 tabs.forEach((tab) => {
-  tab.addEventListener("click", () => showSection(tab.dataset.section));
+  tab.addEventListener("click", () => {
+    showSection(tab.dataset.section);
+    if (tab.dataset.section === "friends") loadFriendsTab();
+  });
 });
 
 newPostButton.addEventListener("click", () => showSection("post"));

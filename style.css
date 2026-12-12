@@ -45,6 +45,29 @@ button { color: inherit; }
 .text-button:hover { text-decoration: underline; }
 .secondary-button { display: block; margin: 20px auto 0; border: 1px solid var(--line); border-radius: 10px; padding: 9px 16px; background: #0D1B31; color: var(--muted); cursor: pointer; }
 .secondary-button:hover { border-color: var(--blue-light); color: var(--white); }
+#friends-section > .empty-card { display: none; }
+.friend-search { position: relative; display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: 9px; padding: 8px; border: 1px solid var(--line); border-radius: 13px; background: var(--card); }
+.search-symbol { padding-left: 4px; color: var(--blue-light); font-size: 22px; line-height: 1; }
+.friend-search input { min-width: 0; height: 38px; border: 0; outline: none; background: transparent; color: var(--white); font-size: 14px; }
+.friend-search input::placeholder { color: #91A1B8; }
+.friend-search .primary-button { padding: 9px 13px; }
+.friend-feedback { min-height: 18px; margin: 10px 3px 8px; color: var(--muted); font-size: 12px; }
+.friend-search-results { display: grid; gap: 8px; }
+.friend-list-section { margin-top: 27px; }
+.friend-section-heading { display: flex; align-items: center; gap: 9px; margin: 0 3px 10px; }
+.friend-section-heading h2 { margin: 0; font-size: 16px; }
+.section-count { display: inline-grid; min-width: 22px; height: 22px; place-items: center; border-radius: 11px; padding: 0 6px; background: rgba(37, 99, 235, 0.2); color: var(--blue-light); font-size: 11px; font-weight: 700; }
+.friend-rows { display: grid; gap: 8px; }
+.friend-row { display: flex; min-width: 0; align-items: center; gap: 11px; padding: 11px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+.friend-avatar { width: 43px; height: 43px; flex: 0 0 auto; border-radius: 50%; object-fit: cover; background: #1E3A5F; }
+.friend-person-details { min-width: 0; flex: 1 1 auto; }
+.friend-person-details h3 { margin: 0 0 3px; font-size: 14px; overflow-wrap: anywhere; }
+.friend-person-details p { margin: 0; color: var(--muted); font-size: 12px; }
+.friend-action-button { flex: 0 0 auto; margin: 0; padding: 8px 10px; font-size: 11px; }
+.friend-row-actions { display: flex; flex: 0 0 auto; gap: 6px; }
+.friend-status { color: var(--muted); font-size: 11px; text-align: right; }
+.friend-empty-message { margin: 0; padding: 16px; border: 1px solid var(--line); border-radius: 13px; background: var(--card); color: var(--muted); font-size: 13px; text-align: center; }
+.friend-inline-error { margin: 0; padding: 9px 11px; border-radius: 9px; background: rgba(127, 29, 29, 0.24); color: #FCA5A5; font-size: 12px; }
 
 .top-bar {
   position: sticky;

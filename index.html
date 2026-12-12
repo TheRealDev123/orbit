@@ -102,6 +102,24 @@
 
     <section class="page-section" id="friends-section" aria-labelledby="friends-title" hidden>
       <div class="section-heading"><div><p class="eyebrow">YOUR CIRCLE</p><h1 id="friends-title">Friends</h1></div></div>
+      <form class="friend-search" id="friend-search-form">
+        <label class="visually-hidden" for="friend-search-input">Search by username</label>
+        <span class="search-symbol" aria-hidden="true">⌕</span>
+        <input id="friend-search-input" type="search" placeholder="Search by @username" autocomplete="off">
+        <button class="primary-button" type="submit">Search</button>
+      </form>
+      <p class="friend-feedback" id="friend-search-feedback" aria-live="polite">Search for someone by their username.</p>
+      <div class="friend-search-results" id="friend-search-results"></div>
+
+      <section class="friend-list-section" aria-labelledby="incoming-title">
+        <div class="friend-section-heading"><h2 id="incoming-title">Incoming Requests</h2><span class="section-count" id="incoming-request-count">0</span></div>
+        <div class="friend-rows" id="incoming-requests-list"><p class="friend-empty-message">No incoming requests right now.</p></div>
+      </section>
+
+      <section class="friend-list-section" aria-labelledby="your-friends-title">
+        <div class="friend-section-heading"><h2 id="your-friends-title">Your Friends</h2><span class="section-count" id="your-friend-count">0</span></div>
+        <div class="friend-rows" id="your-friends-list"><p class="friend-empty-message">Your friends will appear here.</p></div>
+      </section>
       <div class="empty-card"><div class="empty-icon">✦</div><h2>Your people, all in one place</h2><p>Your friends list will show up here.</p></div>
     </section>
 
