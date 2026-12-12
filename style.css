@@ -123,6 +123,13 @@ h1 { margin: 0; font-size: 25px; letter-spacing: -0.6px; }
 .composer-card textarea::placeholder { color: #8191A8; }
 .primary-button { justify-self: start; border: 0; border-radius: 10px; padding: 10px 16px; background: var(--blue); color: var(--white); font-weight: 700; cursor: pointer; }
 .form-note { min-height: 16px; }
+.post-photo-picker { display: flex; min-height: 104px; align-items: center; justify-content: center; gap: 10px; border: 1px dashed rgba(59, 130, 246, 0.55); border-radius: 13px; padding: 16px; background: rgba(37, 99, 235, 0.08); color: var(--blue-light); text-align: center; font-size: 13px; font-weight: 700; cursor: pointer; }
+.post-photo-picker:hover { border-color: var(--blue-light); background: rgba(37, 99, 235, 0.14); }
+.photo-picker-icon { display: grid; width: 34px; height: 34px; flex: 0 0 auto; place-items: center; border-radius: 11px; background: var(--blue); color: var(--white); font-size: 22px; }
+.post-preview { display: block; width: 100%; max-height: 460px; aspect-ratio: 1; border-radius: 13px; object-fit: cover; background: #0D1B31; }
+.post-preview[hidden] { display: none; }
+.composer-card .primary-button:disabled { opacity: 0.65; cursor: wait; }
+.form-note.is-error { color: #FCA5A5; }
 .profile-avatar { width: 84px; height: 84px; margin-bottom: 13px; border: 3px solid var(--blue); border-radius: 50%; object-fit: cover; }
 
 .profile-header { display: grid; grid-template-columns: 88px minmax(0, 1fr); align-items: start; gap: 18px; padding: 18px 15px; border: 1px solid var(--line); border-radius: 17px; background: var(--card); }

@@ -16,6 +16,7 @@ import {
   getFirestore,
   query,
   setDoc,
+  serverTimestamp,
   updateDoc,
   where,
   collection,
@@ -197,8 +198,8 @@ async function loadOwnPosts(user) {
   grid.innerHTML = '<p class="profile-empty-message">Loading your posts…</p>';
 
   try {
-    // Posts use uid to identify the person who created them.
-    const ownPostsQuery = query(collection(db, "posts"), where("uid", "==", user.uid));
+    // Posts use authorId to identify the person who created them.
+    const ownPostsQuery = query(collection(db, "posts"), where("authorId", "==", user.uid));
     const postSnapshot = await getDocs(ownPostsQuery);
     const posts = postSnapshot.docs.map((postDocument) => ({
       id: postDocument.id,
@@ -640,13 +641,105 @@ document.querySelectorAll(".comment-button").forEach((button) => {
   });
 });
 
-document.querySelector("#post-form").addEventListener("submit", (event) => {
+const postForm = document.querySelector("#post-form");
+const postPhotoInput = document.querySelector("#post-photo-input");
+const postPhotoPreview = document.querySelector("#post-photo-preview");
+const sharePostButton = document.querySelector("#share-post-button");
+const postMessage = document.querySelector("#post-message");
+let postPhotoPreviewUrl = "";
+
+postPhotoInput.addEventListener("change", () => {
+  const photo = postPhotoInput.files[0];
+  postMessage.classList.remove("is-error");
+  if (!photo) {
+    postPhotoPreview.hidden = true;
+    postPhotoPreview.removeAttribute("src");
+    return;
+  }
+
+  if (!photo.type.startsWith("image/")) {
+    postPhotoInput.value = "";
+    postPhotoPreview.hidden = true;
+    postMessage.textContent = "Choose an image file to create your post.";
+    postMessage.classList.add("is-error");
+    return;
+  }
+  if (photo.size > 10 * 1024 * 1024) {
+    postPhotoInput.value = "";
+    postPhotoPreview.hidden = true;
+    postMessage.textContent = "Choose a photo smaller than 10 MB.";
+    postMessage.classList.add("is-error");
+    return;
+  }
+
+  if (postPhotoPreviewUrl) URL.revokeObjectURL(postPhotoPreviewUrl);
+  postPhotoPreviewUrl = URL.createObjectURL(photo);
+  postPhotoPreview.src = postPhotoPreviewUrl;
+  postPhotoPreview.hidden = false;
+  postMessage.textContent = "Photo preview ready. Add a caption and share when you’re ready.";
+});
+
+postForm.addEventListener("submit", async (event) => {
   event.preventDefault();
-  const caption = document.querySelector("#post-caption");
-  const message = document.querySelector("#post-message");
-  message.textContent = caption.value.trim()
-    ? "This sample post is ready to share."
-    : "Add a caption to start your post.";
+  postMessage.classList.remove("is-error");
+
+  const photo = postPhotoInput.files[0];
+  if (!signedInUser || !currentProfile) {
+    postMessage.textContent = "Your account is still loading. Please try again in a moment.";
+    postMessage.classList.add("is-error");
+    return;
+  }
+  if (!photo) {
+    postMessage.textContent = "Choose a photo before sharing your post.";
+    postMessage.classList.add("is-error");
+    return;
+  }
+
+  sharePostButton.disabled = true;
+  sharePostButton.textContent = "Uploading…";
+  sharePostButton.setAttribute("aria-busy", "true");
+  postMessage.textContent = "Uploading your photo…";
+
+  try {
+    const timestamp = Date.now();
+    const photoObject = storageRef(storage, `posts/${signedInUser.uid}/${timestamp}`);
+    const uploadResult = await uploadBytes(photoObject, photo, { contentType: photo.type });
+    const imageUrl = await getDownloadURL(uploadResult.ref);
+
+    sharePostButton.textContent = "Sharing…";
+    postMessage.textContent = "Saving your post…";
+    await addDoc(collection(db, "posts"), {
+      authorId: signedInUser.uid,
+      authorName: currentProfile.displayName || "Orbit member",
+      authorUsername: currentProfile.username || "",
+      authorPhoto: currentProfile.photoURL || DEFAULT_AVATAR,
+      imageUrl,
+      caption: document.querySelector("#post-caption").value.trim(),
+      createdAt: serverTimestamp(),
+      likes: []
+    });
+
+    postForm.reset();
+    postPhotoPreview.hidden = true;
+    postPhotoPreview.removeAttribute("src");
+    if (postPhotoPreviewUrl) URL.revokeObjectURL(postPhotoPreviewUrl);
+    postPhotoPreviewUrl = "";
+    postMessage.textContent = "Your post was shared.";
+    await loadOwnPosts(signedInUser);
+    showSection("feed");
+  } catch (error) {
+    console.error("Could not share post:", error);
+    postMessage.textContent = error.code === "storage/unauthorized"
+      ? "Photo upload was blocked. Check your Firebase Storage rules."
+      : error.code === "permission-denied"
+        ? "Firestore blocked this post. Check your Firestore rules and try again."
+        : "Could not share your post. Please check your connection and try again.";
+    postMessage.classList.add("is-error");
+  } finally {
+    sharePostButton.disabled = false;
+    sharePostButton.textContent = "Share Post";
+    sharePostButton.removeAttribute("aria-busy");
+  }
 });
 
 setAuthMode("login");

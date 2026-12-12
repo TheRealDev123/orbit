@@ -126,10 +126,16 @@
     <section class="page-section" id="post-section" aria-labelledby="post-title" hidden>
       <div class="section-heading"><div><p class="eyebrow">SHARE A MOMENT</p><h1 id="post-title">Create a post</h1></div></div>
       <form class="composer-card" id="post-form">
+        <label class="post-photo-picker" for="post-photo-input">
+          <span class="photo-picker-icon">＋</span>
+          <span>Choose a photo from your device</span>
+        </label>
+        <input class="visually-hidden" id="post-photo-input" type="file" accept="image/*" required>
+        <img class="post-preview" id="post-photo-preview" alt="Post photo preview" hidden>
         <label for="post-caption">What’s happening?</label>
         <textarea id="post-caption" rows="5" placeholder="Share something with your friends…"></textarea>
-        <button class="primary-button" type="submit">Share post</button>
-        <p class="form-note" id="post-message" aria-live="polite">Photo sharing will be available soon.</p>
+        <button class="primary-button" id="share-post-button" type="submit">Share Post</button>
+        <p class="form-note" id="post-message" aria-live="polite">Choose a photo to share with your friends.</p>
       </form>
     </section>
 
