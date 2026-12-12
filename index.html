@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0A1628">
+  <title>Orbit</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <main class="auth-screen" id="auth-screen">
+    <section class="auth-card" aria-labelledby="auth-title">
+      <a class="brand auth-brand" href="#">Orbit</a>
+      <p class="eyebrow">YOUR FRIENDS, YOUR ORBIT</p>
+      <h1 id="auth-title">Welcome back</h1>
+      <p class="auth-intro" id="auth-intro">Sign in to see what your friends are sharing.</p>
+      <form id="auth-form" class="auth-form">
+        <div class="auth-field" id="display-name-field" hidden>
+          <label for="display-name">Display name</label>
+          <input id="display-name" name="displayName" type="text" autocomplete="name" maxlength="50" placeholder="Your name">
+        </div>
+        <div class="auth-field" id="username-field" hidden>
+          <label for="username">Username</label>
+          <input id="username" name="username" type="text" autocomplete="username" minlength="3" maxlength="20" pattern="[A-Za-z0-9_]{3,20}" placeholder="your_username">
+          <small>3–20 letters, numbers, or underscores.</small>
+        </div>
+        <div class="auth-field">
+          <label for="email">Email</label>
+          <input id="email" name="email" type="email" autocomplete="email" required placeholder="you@example.com">
+        </div>
+        <div class="auth-field">
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" minlength="6" required placeholder="At least 6 characters">
+        </div>
+        <p class="auth-error" id="auth-error" role="alert" aria-live="polite"></p>
+        <button class="primary-button auth-submit" id="auth-submit" type="submit">Sign in</button>
+      </form>
+      <p class="auth-switch-line"><span id="auth-switch-prompt">New to Orbit?</span> <button id="auth-switch" class="text-button" type="button">Create an account</button></p>
+    </section>
+  </main>
+
+  <div id="app-shell" hidden>
+  <header class="top-bar">
+    <a class="brand" href="#feed" aria-label="Orbit home">Orbit</a>
+    <button class="new-post-button" id="new-post-button" type="button" aria-label="Create a post">+</button>
+  </header>
+
+  <main class="page-content">
+    <section class="page-section" id="feed-section" aria-labelledby="feed-title">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">YOUR CIRCLE</p>
+          <h1 id="feed-title">Friends’ feed</h1>
+        </div>
+      </div>
+
+      <div class="feed-list">
+        <article class="post-card">
+          <div class="post-author">
+            <img class="avatar" src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&h=120&q=80" alt="Maya's profile">
+            <div><h2>Maya Chen</h2><p>12 minutes ago</p></div>
+            <button class="more-button" type="button" aria-label="More post options">···</button>
+          </div>
+          <img class="post-photo" src="https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=1000&h=1000&q=85" alt="Sunlight over a mountain lake">
+          <p class="caption"><strong>Maya Chen</strong> A little fresh air goes a long way 🌿</p>
+          <div class="post-actions">
+            <button class="action-button like-button" type="button" aria-pressed="false">♡ <span>Like</span></button>
+            <button class="action-button comment-button" type="button">▢ <span>Comment</span></button>
+          </div>
+        </article>
+
+        <article class="post-card">
+          <div class="post-author">
+            <img class="avatar" src="https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=120&h=120&q=80" alt="Jordan's profile">
+            <div><h2>Jordan Lee</h2><p>1 hour ago</p></div>
+            <button class="more-button" type="button" aria-label="More post options">···</button>
+          </div>
+          <img class="post-photo" src="https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&w=1000&h=1000&q=85" alt="A cup of coffee on a table">
+          <p class="caption"><strong>Jordan Lee</strong> Slow mornings and a really good coffee ☕</p>
+          <div class="post-actions">
+            <button class="action-button like-button" type="button" aria-pressed="false">♡ <span>Like</span></button>
+            <button class="action-button comment-button" type="button">▢ <span>Comment</span></button>
+          </div>
+        </article>
+
+        <article class="post-card">
+          <div class="post-author">
+            <img class="avatar" src="https://images.unsplash.com/photo-1531123897727-8f129e1688ce?auto=format&fit=crop&w=120&h=120&q=80" alt="Avery's profile">
+            <div><h2>Avery Brooks</h2><p>3 hours ago</p></div>
+            <button class="more-button" type="button" aria-label="More post options">···</button>
+          </div>
+          <img class="post-photo" src="https://images.unsplash.com/photo-1470252649378-9c29740c9fa8?auto=format&fit=crop&w=1000&h=1000&q=85" alt="Golden sunrise over a field">
+          <p class="caption"><strong>Avery Brooks</strong> Caught the sunrise before the day got busy ✨</p>
+          <div class="post-actions">
+            <button class="action-button like-button" type="button" aria-pressed="false">♡ <span>Like</span></button>
+            <button class="action-button comment-button" type="button">▢ <span>Comment</span></button>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="page-section" id="friends-section" aria-labelledby="friends-title" hidden>
+      <div class="section-heading"><div><p class="eyebrow">YOUR CIRCLE</p><h1 id="friends-title">Friends</h1></div></div>
+      <div class="empty-card"><div class="empty-icon">✦</div><h2>Your people, all in one place</h2><p>Your friends list will show up here.</p></div>
+    </section>
+
+    <section class="page-section" id="post-section" aria-labelledby="post-title" hidden>
+      <div class="section-heading"><div><p class="eyebrow">SHARE A MOMENT</p><h1 id="post-title">Create a post</h1></div></div>
+      <form class="composer-card" id="post-form">
+        <label for="post-caption">What’s happening?</label>
+        <textarea id="post-caption" rows="5" placeholder="Share something with your friends…"></textarea>
+        <button class="primary-button" type="submit">Share post</button>
+        <p class="form-note" id="post-message" aria-live="polite">Photo sharing will be available soon.</p>
+      </form>
+    </section>
+
+    <section class="page-section" id="profile-section" aria-labelledby="profile-title" hidden>
+      <div class="section-heading"><div><p class="eyebrow">YOUR SPACE</p><h1 id="profile-title">Profile</h1></div></div>
+      <div class="profile-header">
+        <img class="profile-avatar" id="profile-card-photo" src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=240&h=240&q=80" alt="Your profile">
+        <div class="profile-details">
+          <div class="profile-name-row"><h2 id="profile-display-name">Your Orbit</h2><button class="secondary-button edit-profile-button" id="edit-profile-button" type="button">Edit Profile</button></div>
+          <p class="profile-handle" id="profile-username">@username</p>
+          <div class="profile-stats"><span><strong id="profile-post-count">0</strong> posts</span><span><strong id="profile-friend-count">0</strong> friends</span></div>
+          <p class="profile-bio" id="profile-bio"></p>
+          <button class="text-button profile-sign-out" id="sign-out-button" type="button">Sign out</button>
+        </div>
+      </div>
+
+      <div class="profile-posts-heading"><h2>Posts</h2></div>
+      <div class="profile-post-grid" id="profile-post-grid" aria-live="polite">
+        <p class="profile-empty-message">Loading your posts…</p>
+      </div>
+    </section>
+  </main>
+
+  <nav class="bottom-nav" aria-label="Main navigation">
+    <button class="nav-tab is-active" type="button" data-section="feed" aria-current="page"><span class="nav-icon">⌂</span><span>Feed</span></button>
+    <button class="nav-tab" type="button" data-section="friends"><span class="nav-icon">♡</span><span>Friends</span></button>
+    <button class="nav-tab" type="button" data-section="post"><span class="nav-icon">＋</span><span>Post</span></button>
+    <button class="nav-tab" type="button" data-section="profile"><span class="nav-icon">◉</span><span>Profile</span></button>
+  </nav>
+
+  <dialog class="edit-profile-dialog" id="edit-profile-dialog" aria-labelledby="edit-profile-title">
+    <form class="edit-profile-form" id="edit-profile-form">
+      <div class="dialog-heading">
+        <div><p class="eyebrow">YOUR PROFILE</p><h2 id="edit-profile-title">Edit Profile</h2></div>
+        <button class="dialog-close" id="close-edit-profile" type="button" aria-label="Close">×</button>
+      </div>
+      <label class="photo-picker" for="profile-photo-input">
+        <img id="profile-photo-preview" src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=160&h=160&q=80" alt="Profile photo preview">
+        <span>Choose a profile photo</span>
+      </label>
+      <input class="visually-hidden" id="profile-photo-input" type="file" accept="image/*">
+      <label class="edit-field" for="edit-display-name">Display name<input id="edit-display-name" type="text" maxlength="50" required></label>
+      <label class="edit-field" for="edit-bio">Bio<textarea id="edit-bio" rows="4" maxlength="160" placeholder="A little about you"></textarea></label>
+      <p class="edit-profile-message" id="edit-profile-message" aria-live="polite"></p>
+      <div class="dialog-actions"><button class="secondary-button" id="cancel-edit-profile" type="button">Cancel</button><button class="primary-button" id="save-profile-button" type="submit">Save changes</button></div>
+    </form>
+  </dialog>
+  </div>
+</body>
+</html>
