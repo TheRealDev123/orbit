@@ -24,19 +24,12 @@ import {
   limit,
   writeBatch
 } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
-import {
-  getDownloadURL,
-  getStorage,
-  ref as storageRef,
-  uploadBytes
-} from "https://www.gstatic.com/firebasejs/13.5.0/firebase-storage.js";
 
 // Your web app's Firebase configuration
 const firebaseConfig = {
   apiKey: "AIzaSyB7YLjqwqiuSRXiVeV_QW5ORt6UJzhyHk0",
   authDomain: "orbit-chating.firebaseapp.com",
   projectId: "orbit-chating",
-  storageBucket: "orbit-chating.firebasestorage.app",
   messagingSenderId: "134702568888",
   appId: "1:134702568888:web:beeaa8c2e4dee203b2ab4d",
   measurementId: "G-L12LW5VKD0"
@@ -45,8 +38,59 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
-const storage = getStorage(app);
-const DEFAULT_AVATAR = "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=240&h=240&q=80";
+const DEFAULT_AVATAR = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48cmVjdCB3aWR0aD0iMTAwIiBoZWlnaHQ9IjEwMCIgZmlsbD0iIzExMjI0MCIvPjxjaXJjbGUgY3g9IjUwIiBjeT0iMzUiIHI9IjE4IiBmaWxsPSIjM0I4MkY2Ii8+PHBhdGggZD0iTTE1IDEwMGMwLTIwIDE1LTM1IDM1LTM1czM1IDE1IDM1IDM1IiBmaWxsPSIjM0I4MkY2Ii8+PC9zdmc+";
+
+function compressImageToBase64(file, maxWidth, quality) {
+  return new Promise((resolve, reject) => {
+    if (!file || !file.type.startsWith("image/")) {
+      reject(new Error("Choose a valid image file and try again."));
+      return;
+    }
+
+    const fileReader = new FileReader();
+    fileReader.onerror = () => reject(new Error("The image could not be read. Choose another photo and try again."));
+    fileReader.onload = () => {
+      const image = new Image();
+      image.onerror = () => reject(new Error("The image could not be opened. Choose another photo and try again."));
+      image.onload = () => {
+        const scale = Math.min(1, maxWidth / image.naturalWidth);
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+
+        const context = canvas.getContext("2d");
+        if (!context) {
+          reject(new Error("This browser could not process the image. Try another browser or photo."));
+          return;
+        }
+
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        let base64Image;
+        try {
+          base64Image = canvas.toDataURL("image/jpeg", quality);
+        } catch (error) {
+          reject(new Error("This image could not be compressed. Choose another photo and try again."));
+          return;
+        }
+
+        if (!base64Image.startsWith("data:image/jpeg;base64,")) {
+          reject(new Error("This image could not be converted to JPEG. Choose another photo and try again."));
+          return;
+        }
+        if (base64Image.length >= 700000) {
+          const sizeError = new Error("This image is still too large after compression. Choose a smaller photo or crop it, then try again.");
+          sizeError.code = "image-too-large";
+          reject(sizeError);
+          return;
+        }
+
+        resolve(base64Image);
+      };
+      image.src = fileReader.result;
+    };
+    fileReader.readAsDataURL(file);
+  });
+}
 
 const authScreen = document.querySelector("#auth-screen");
 const appShell = document.querySelector("#app-shell");
@@ -70,6 +114,8 @@ const profilePhotoInput = document.querySelector("#profile-photo-input");
 const profilePhotoPreview = document.querySelector("#profile-photo-preview");
 const editProfileMessage = document.querySelector("#edit-profile-message");
 const saveProfileButton = document.querySelector("#save-profile-button");
+document.querySelector("#profile-card-photo").src = DEFAULT_AVATAR;
+profilePhotoPreview.src = DEFAULT_AVATAR;
 
 let signedInUser = null;
 let currentProfile = null;
@@ -690,11 +736,7 @@ editProfileForm.addEventListener("submit", async (event) => {
     const updates = { displayName, bio };
     const photoFile = profilePhotoInput.files[0];
     if (photoFile) {
-      const extension = photoFile.name.split(".").pop().replace(/[^a-zA-Z0-9]/g, "") || "jpg";
-      const photoPath = `profilePhotos/${signedInUser.uid}/${Date.now()}.${extension}`;
-      const photoObject = storageRef(storage, photoPath);
-      await uploadBytes(photoObject, photoFile, { contentType: photoFile.type });
-      updates.photoURL = await getDownloadURL(photoObject);
+      updates.photoURL = await compressImageToBase64(photoFile, 250, 0.7);
     }
 
     await setDoc(doc(db, "users", signedInUser.uid), updates, { merge: true });
@@ -705,9 +747,7 @@ editProfileForm.addEventListener("submit", async (event) => {
     profileDialog.close();
   } catch (error) {
     console.error("Could not save the Orbit profile:", error);
-    editProfileMessage.textContent = error.code === "storage/unauthorized"
-      ? "Photo upload was blocked. Check your Firebase Storage rules."
-      : error.message || "Could not save your profile. Please try again.";
+    editProfileMessage.textContent = error.message || "Could not save your profile. Check your Firestore rules and try again.";
     editProfileMessage.classList.add("is-error");
   } finally {
     saveProfileButton.disabled = false;
@@ -826,17 +866,14 @@ postForm.addEventListener("submit", async (event) => {
   }
 
   sharePostButton.disabled = true;
-  sharePostButton.textContent = "Uploading…";
+  sharePostButton.textContent = "Compressing…";
   sharePostButton.setAttribute("aria-busy", "true");
-  postMessage.textContent = "Uploading your photo…";
+  postMessage.textContent = "Compressing your photo…";
 
   try {
-    const timestamp = Date.now();
-    const photoObject = storageRef(storage, `posts/${signedInUser.uid}/${timestamp}`);
-    const uploadResult = await uploadBytes(photoObject, photo, { contentType: photo.type });
-    const imageUrl = await getDownloadURL(uploadResult.ref);
+    const imageUrl = await compressImageToBase64(photo, 800, 0.7);
 
-    sharePostButton.textContent = "Sharing…";
+    sharePostButton.textContent = "Saving…";
     postMessage.textContent = "Saving your post…";
     await addDoc(collection(db, "posts"), {
       authorId: signedInUser.uid,
@@ -860,11 +897,11 @@ postForm.addEventListener("submit", async (event) => {
     showSection("feed");
   } catch (error) {
     console.error("Could not share post:", error);
-    postMessage.textContent = error.code === "storage/unauthorized"
-      ? "Photo upload was blocked. Check your Firebase Storage rules."
+    postMessage.textContent = error.code === "image-too-large"
+      ? error.message
       : error.code === "permission-denied"
         ? "Firestore blocked this post. Check your Firestore rules and try again."
-        : "Could not share your post. Please check your connection and try again.";
+        : error.message || "Could not share your post. Please check your connection and try again.";
     postMessage.classList.add("is-error");
   } finally {
     sharePostButton.disabled = false;
